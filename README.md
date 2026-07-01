@@ -3,9 +3,39 @@
 [![CI](https://github.com/PlatformStackPulse/tf-atom-security-group-rule-aws/actions/workflows/ci.yml/badge.svg)](https://github.com/PlatformStackPulse/tf-atom-security-group-rule-aws/actions/workflows/ci.yml)
 ![Terraform](https://img.shields.io/badge/terraform-%3E%3D1.6.0-blueviolet)
 
-## Purpose
+Terraform atom that adds a single ingress **or** egress rule to an existing AWS security group, using the modern `aws_vpc_security_group_ingress_rule` / `aws_vpc_security_group_egress_rule` resources (one rule per resource, not the legacy inline `aws_security_group_rule`). Naming, tagging, and enable/disable are driven by the [tf-label](https://github.com/PlatformStackPulse/tf-label) (null-label) context module.
 
-Terraform atom: AWS Security Group Rule - adds an ingress or egress rule to a security group.
+## Features
+
+- **Ingress or egress in one atom** — `rule_type = "ingress" | "egress"` selects which single-rule resource is created; the other is not planned.
+- **CIDR or referenced SG source** — allow traffic from a `cidr_ipv4` block or from another security group via `referenced_security_group_id` (mutually exclusive).
+- **Full port/protocol control** — `from_port`, `to_port`, and `ip_protocol` (defaults to `tcp`; use `-1` for all ports/protocols).
+- **tf-label identity** — consistent `namespace`/`stage`/`name` tagging and IDs via the `this` context module; input validation on `security_group_id` and `rule_type`.
+- **Toggle without destroy churn** — set `enabled = false` to plan zero resources; the `*_rule_id` outputs then resolve to `null`.
+
+## Usage
+
+```hcl
+module "https_ingress" {
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-security-group-rule-aws.git?ref=v1.0.0"
+
+  namespace = "eg"
+  stage     = "prod"
+  name      = "web"
+
+  security_group_id = aws_security_group.web.id
+  rule_type         = "ingress"
+  from_port         = 443
+  to_port           = 443
+  ip_protocol       = "tcp"
+  cidr_ipv4         = "10.0.0.0/16"
+  description       = "Allow HTTPS from the VPC"
+}
+```
+
+To allow traffic from another security group instead of a CIDR block, set
+`referenced_security_group_id` instead of `cidr_ipv4`. For an egress rule, set
+`rule_type = "egress"`.
 
 ## Module Documentation
 
@@ -74,3 +104,27 @@ Terraform atom: AWS Security Group Rule - adds an ingress or egress rule to a se
 | <a name="output_enabled"></a> [enabled](#output\_enabled) | Whether the module is enabled |
 | <a name="output_ingress_rule_id"></a> [ingress\_rule\_id](#output\_ingress\_rule\_id) | ID of the ingress rule |
 <!-- END_TF_DOCS -->
+
+## Tests
+
+Unit tests live in `tests/unit/` and use the Terraform test framework with a
+mocked AWS provider — no credentials and no real AWS calls. They run at
+`command = plan` and assert only on plan-known values (rule counts, the tf-label
+identity, and the `null` `*_rule_id` outputs when a rule is not created).
+
+```bash
+# Initialize providers (no backend needed for tests)
+terraform init -backend=false
+
+# Run the unit tests
+terraform test -test-directory=tests/unit
+
+# Or via the Makefile
+make test
+```
+
+Test cases:
+
+- **creates_when_enabled** — `rule_type = ingress` plans exactly one ingress rule and no egress rule.
+- **creates_egress_rule** — `rule_type = egress` plans exactly one egress rule and no ingress rule.
+- **disabled_creates_nothing** — `enabled = false` plans zero rules and both `*_rule_id` outputs are `null`.
