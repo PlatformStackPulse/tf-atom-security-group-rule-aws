@@ -23,7 +23,7 @@ Terraform atom that adds a single ingress **or** egress rule to an existing AWS 
 
 ```hcl
 module "https_ingress" {
-  source = "git::https://github.com/PlatformStackPulse/tf-atom-security-group-rule-aws.git?ref=v1.0.0"
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-security-group-rule-aws.git?ref=v1.2.2"
 
   namespace = "eg"
   stage     = "prod"
